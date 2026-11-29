@@ -13,8 +13,8 @@ import time
 from array import array
 from typing import Iterator
 
-from .chunker import chunk_pcm
-from .schemas import AudioChunk, AudioError, AudioErrorCode, AudioFormat
+from .chunker import chunk_pcm, frames_per_chunk
+from .schemas import AudioChunk, AudioError, AudioErrorCode, AudioFormat, crc32
 
 MAX_DURATION_S = 600.0  # guard against accidentally allocating huge buffers
 
@@ -73,7 +73,20 @@ class MockMicrophone:
     def stream(self, realtime: bool = False) -> Iterator[AudioChunk]:
         """Yield chunks. With ``realtime=True`` sleep one chunk-length between
         chunks (timestamps stay stream-relative, so output is still deterministic)."""
-        for chunk in chunk_pcm(self.generate_pcm(), self.fmt, self.chunk_ms):
+        step = frames_per_chunk(self.fmt, self.chunk_ms)
+        total = round(self.duration_s * self.fmt.sample_rate)
+        if total < 1:
+            raise AudioError(AudioErrorCode.INVALID_PARAMETER, "duration too short for 1 frame")
+        for seq, first in enumerate(range(0, total, step)):
+            samples = array("h")
+            for n in range(first, min(first + step, total)):
+                t = n / self.fmt.sample_rate
+                value = int(int(self.amplitude * 32767) * math.sin(2 * math.pi * self.frequency_hz * t)) if int(t / self.segment_s) % 2 else 0
+                samples.extend([value] * self.fmt.channels)
+            if sys.byteorder == "big":
+                samples.byteswap()
+            data = samples.tobytes()
+            chunk = AudioChunk(seq, first / self.fmt.sample_rate, self.fmt, data, crc32(data))
             yield chunk
             if realtime:
                 time.sleep(chunk.duration_s)

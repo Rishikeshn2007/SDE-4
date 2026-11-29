@@ -57,3 +57,11 @@ academia_audio/
 scripts/
 └── manual_week3_test.py # Standalone manual test script (100% mock mode)
 ```
+
+## Week 4 profiling, privacy and stress checks
+
+See [troubleshooting and operating contracts](docs/week4-troubleshooting.md) and [measured profiling report](docs/week4-profile.md).
+
+Create an environment first: `py -m venv venv` (Windows) or `python3 -m venv venv` (Unix), activate it as above, then `python -m pip install -r requirements-dev.txt`.
+
+Run `python scripts/manual_week4_test.py --chunks 30000 --disconnects 25` for the mock normal/failure demo, profiling, privacy verification and stress checks. Failures return nonzero. Run `python -m pytest -q` for all Weeks 1�4 regressions. CI uses both commands.

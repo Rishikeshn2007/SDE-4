@@ -9,6 +9,7 @@ speech and normalized audio events, and guaranteeing proper buffer cleanup upon 
 from __future__ import annotations
 
 import uuid
+from collections import deque
 from enum import Enum
 from typing import Callable, List, Optional, Tuple
 
@@ -97,7 +98,7 @@ class AudioPipeline:
         self._session_id: str = "sess_default"
         self._correlation_id: str = "corr_default"
         self._event_seq: int = 0
-        self._events: List[BaseAudioEvent] = []
+        self._events = deque(maxlen=256)
         self._listeners: List[Callable[[BaseAudioEvent], None]] = []
         self._transcription_sinks: List[object] = []
         self._in_speech: bool = False
@@ -110,6 +111,11 @@ class AudioPipeline:
     def state(self) -> LifecycleState:
         """Current lifecycle state."""
         return self._state
+
+    @property
+    def capture_indicator(self) -> str:
+        """UI polling interface; recovery and cancellation mean stopped capture."""
+        return {LifecycleState.RUNNING: "recording", LifecycleState.PAUSED: "paused"}.get(self._state, "stopped")
 
     @property
     def is_running(self) -> bool:
@@ -141,7 +147,7 @@ class AudioPipeline:
 
     @property
     def events(self) -> List[BaseAudioEvent]:
-        """All pipeline events emitted during the current session in chronological order."""
+        """Latest 256 events in order; listeners receive every event."""
         return list(self._events)
 
     @property
@@ -399,6 +405,7 @@ class AudioPipeline:
                     reconnect_attempts=self._reconnect_attempts,
                 )
                 self._emit_event(reconn_evt)
+                self._reconnect_attempts = 0
                 return True
             return False
         except Exception:
@@ -409,6 +416,7 @@ class AudioPipeline:
         """Handles device loss detection gracefully without crashing."""
         self._device_disconnections_detected += 1
         self._state = LifecycleState.RECOVERING
+        self.buffer.release()
 
         curr_ts = self._last_chunk.timestamp_s if self._last_chunk is not None else 0.0
         active_dev = getattr(self.adapter.get_selected_device(), "id", "mock-default")
@@ -587,7 +595,7 @@ class AudioPipeline:
         Returns None if stream is finished, pipeline is paused, or recovering.
         """
         if self._state == LifecycleState.RECOVERING:
-            if self.auto_reconnect:
+            if self.auto_reconnect and self._reconnect_attempts < self.max_reconnect_attempts:
                 if self.recover_device():
                     return self.step()
             return None

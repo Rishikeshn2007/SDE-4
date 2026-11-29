@@ -8,6 +8,8 @@ when the external transcription package (sde4_stt) is unavailable in the environ
 
 from __future__ import annotations
 
+from collections import deque
+
 import hashlib
 from dataclasses import dataclass
 from enum import Enum
@@ -108,7 +110,7 @@ class MockTranscriptionAdapter:
         self._session_id: Optional[str] = None
         self._is_active: bool = False
         self._chunk_count: int = 0
-        self._accumulated_words: List[str] = []
+        self._accumulated_words = deque(maxlen=256)
         self._has_emitted_final: bool = False
 
     @property
@@ -131,7 +133,7 @@ class MockTranscriptionAdapter:
         self._session_id = session_id.strip()
         self._is_active = True
         self._chunk_count = 0
-        self._accumulated_words = []
+        self._accumulated_words = deque(maxlen=256)
         self._has_emitted_final = False
 
         start_event = MockTranscriptEvent(
@@ -280,7 +282,7 @@ class TranscriptionBridge:
         auto_flush_on_speech_end: bool = True,
     ) -> None:
         self.auto_flush_on_speech_end: bool = auto_flush_on_speech_end
-        self._transcript_events: List[Any] = []
+        self._transcript_events = deque(maxlen=256)
         self._total_chunks_forwarded: int = 0
         self._total_speech_chunks_forwarded: int = 0
         self._active_session_id: Optional[str] = None
