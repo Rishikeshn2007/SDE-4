@@ -64,7 +64,8 @@ def test_redacted_filter_sanitizes_raw_audio_bytes():
     assert "\x10\x20" not in arg_clean
 
     # In-text byte representation
-    text_with_bytes = f"Raw buffer received: {b'\\x01\\x02\\x03\\x04\\x05'}"
+    sample_bytes = b"\x01\x02\x03\x04\x05"
+    text_with_bytes = f"Raw buffer received: {sample_bytes}"
     text_clean = RedactedFilter.sanitize_text(text_with_bytes)
     assert "[REDACTED_AUDIO_PAYLOAD]" in text_clean
 
