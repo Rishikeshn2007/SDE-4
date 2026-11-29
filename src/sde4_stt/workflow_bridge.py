@@ -106,7 +106,7 @@ class VoiceWorkflowBridge:
 
         # Mathematical calculation intent
         if any(w in text_lower for w in ("calculate", "sum", "add", "plus", "+")):
-            numbers = [float(n) for n in re.findall(r"\b\d+(?:\.\d+)?\b", text_lower)]
+            numbers = [float(n) for n in re.findall(r"[-+]?\d+(?:\.\d+)?", text_lower)]
             a = numbers[0] if len(numbers) > 0 else 10.0
             b = numbers[1] if len(numbers) > 1 else 20.0
             steps.append(
@@ -158,7 +158,7 @@ class VoiceWorkflowBridge:
                 "The canonical package is located on main (workflow/)."
             )
         approvals = approvals or {}
-        result = execute_plan(plan, approvals=approvals)
+        result = execute_plan(plan, approvals=approvals, resume=bool(approvals))
 
         # Publish state transition to W5 backend event stream if publisher configured
         if self._event_publisher is not None:

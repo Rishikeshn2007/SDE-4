@@ -69,6 +69,8 @@ class FakeTranscriber(BaseTranscriberAdapter):
         self._accumulated_audio_duration = 0.0
         self._accumulated_words: List[str] = []
         self._has_emitted_final = False
+        self._last_hypothesis_sequence: Optional[int] = None
+        self._last_hypothesis_segment_id: Optional[str] = None
 
     def start_session(
         self,
@@ -87,6 +89,8 @@ class FakeTranscriber(BaseTranscriberAdapter):
         self._accumulated_audio_duration = 0.0
         self._accumulated_words = []
         self._has_emitted_final = False
+        self._last_hypothesis_sequence = None
+        self._last_hypothesis_segment_id = None
 
         start_event = TranscriptEvent(
             event_id=f"evt_{self._session_id}_start",
@@ -196,16 +200,19 @@ class FakeTranscriber(BaseTranscriberAdapter):
         if self._revision_at_chunk_index is not None and current_chunk_idx == self._revision_at_chunk_index:
             if self._revised_words:
                 self._accumulated_words = list(self._revised_words)
+            rev_seq = self._last_hypothesis_sequence if self._last_hypothesis_sequence is not None else seq
+            rev_seg_id = self._last_hypothesis_segment_id
             revised_segment = self._build_segment(
                 words=self._accumulated_words,
                 start_time=0.0,
                 end_time=round(end_t, 3),
-                sequence_number=seq,
+                sequence_number=rev_seq,
                 is_final=False,
+                segment_id=rev_seg_id,
             )
             event_hash = hashlib.sha256(chunk_bytes).hexdigest()[:8]
             revised_event = TranscriptEvent(
-                event_id=f"evt_{self._session_id}_revised_{seq}_{event_hash}",
+                event_id=f"evt_{self._session_id}_revised_{rev_seq}_{event_hash}",
                 session_id=self._session_id,
                 event_type=TranscriptEventType.REVISED,
                 timestamp=self._base_timestamp + end_t,
@@ -221,6 +228,8 @@ class FakeTranscriber(BaseTranscriberAdapter):
             sequence_number=seq,
             is_final=False,
         )
+        self._last_hypothesis_sequence = interim_segment.sequence_number
+        self._last_hypothesis_segment_id = interim_segment.segment_id
         event_hash = hashlib.sha256(chunk_bytes).hexdigest()[:8]
         interim_event = TranscriptEvent(
             event_id=f"evt_{self._session_id}_interim_{seq}_{event_hash}",
@@ -320,6 +329,7 @@ class FakeTranscriber(BaseTranscriberAdapter):
         end_time: float,
         sequence_number: int,
         is_final: bool,
+        segment_id: Optional[str] = None,
     ) -> TranscriptSegment:
         """Constructs a TranscriptSegment with deterministic word timings."""
         text = " ".join(words)
@@ -344,7 +354,8 @@ class FakeTranscriber(BaseTranscriberAdapter):
                     )
                 )
 
-        segment_id = f"seg_{self._session_id}_{sequence_number}"
+        if segment_id is None:
+            segment_id = f"seg_{self._session_id}_{sequence_number}"
         return TranscriptSegment(
             segment_id=segment_id,
             sequence_number=sequence_number,

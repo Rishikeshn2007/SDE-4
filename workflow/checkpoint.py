@@ -35,7 +35,8 @@ def save_checkpoint(
     file_path = CHECKPOINT_DIR / f"{plan_id}.json"
     temporary_path = file_path.with_suffix(".tmp")
 
-    with open(temporary_path, "w", encoding="utf-8") as file:
+    fd = os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
         json.dump(checkpoint, file, indent=4)
 
     os.replace(temporary_path, file_path)

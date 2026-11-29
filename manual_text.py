@@ -103,7 +103,7 @@ def load_chunks_from_wav(filepath: str | Path, chunk_ms: int = 200) -> tuple[lis
 
     bytes_per_chunk = int(fr * (chunk_ms / 1000.0)) * n_ch * sw
     chunks: list[AudioChunk] = []
-    n_chunks = max(1, len(raw_bytes) // bytes_per_chunk) if bytes_per_chunk > 0 else 0
+    n_chunks = math.ceil(len(raw_bytes) / bytes_per_chunk) if bytes_per_chunk > 0 else 0
     for i in range(n_chunks):
         cdata = raw_bytes[i * bytes_per_chunk : (i + 1) * bytes_per_chunk]
         if not cdata:
@@ -326,15 +326,15 @@ def main() -> int:
     print("=" * 70)
     print(f"• Sample Rate:          {diag['sample_rate']} Hz")
     print(f"• Channel Count:        {diag['channels']} (Mono)")
-    print(f"• PCM Bit Depth:        {diag['bit_depth']}-bit signed integer (little-endian)")
+    print(f"• PCM Bit Depth:        {diag['sample_width'] * 8}-bit signed integer (little-endian)")
     print(f"• Audio Duration:       {diag['duration_s']:.2f}s ({chunks_processed} chunks @ {args.chunk_ms}ms)")
     print(f"• Overall RMS Energy:   {diag['rms']:.5f} ({diag['dbfs']:.1f} dBFS)")
-    print(f"• Peak Sample Value:    {diag['peak_abs']} / 32767 ({diag['peak_pct']:.1f}% of full scale)")
+    print(f"• Peak Sample Value:    {diag['peak_amplitude']} / 32767 ({diag['peak_pct']:.1f}% of full scale)")
     print(f"• Non-Zero Samples:     {diag['non_zero_pct']:.1f}%")
     print(f"• Speech Activity:      {speech_detected_count} / {chunks_processed} chunks ({speech_pct:.1f}% active speech)")
-    print(f"• Exact Saturation:     {diag['exact_saturation_count']} samples hitting ±32767/32768")
-    print(f"• Near-Saturation:      {diag['near_saturation_count']} samples (abs >= 32000, 97.7%+ full scale)")
-    print(f"• Max Saturated Run:    {diag['max_consecutive_sat']} consecutive samples (flat-topping)")
+    print(f"• Exact Saturation:     {diag['exact_saturated_samples']} samples hitting ±32767/32768")
+    print(f"• Near-Saturation:      {diag['near_saturated_samples']} samples (abs >= 32000, 97.7%+ full scale)")
+    print(f"• Max Saturated Run:    {diag['max_consecutive_saturated']} consecutive samples (flat-topping)")
     print(f"• Signal Assessment:    {diag['assessment']}")
     print("=" * 70)
 
@@ -423,7 +423,7 @@ def main() -> int:
                 "duration": dur,
                 "chunks": len(seg),
                 "rms": s_diag["rms"],
-                "peak": s_diag["peak_abs"],
+                "peak": s_diag["peak_amplitude"],
                 "peak_pct": s_diag["peak_pct"],
                 "clipping": s_diag["has_clipping"],
                 "latency": seg_latency,
@@ -434,7 +434,7 @@ def main() -> int:
             status_str = f"\"{seg_res.full_text}\"" if seg_res.full_text else f"FAILED: {seg_err}"
             print(
                 f"  UTT {i+1}: [{t_start:.2f}s–{t_end:.2f}s] ({dur:.2f}s, {len(seg)} chunks) | "
-                f"RMS: {s_diag['rms']:.4f} | Peak: {s_diag['peak_abs']} ({s_diag['peak_pct']:.1f}%) | "
+                f"RMS: {s_diag['rms']:.4f} | Peak: {s_diag['peak_amplitude']} ({s_diag['peak_pct']:.1f}%) | "
                 f"Latency: {seg_latency:.2f}s -> {status_str}"
             )
 
@@ -500,8 +500,8 @@ def main() -> int:
                 print(
                     f"    UTT {i + 1}: seq [{seg[0].sequence_id}–{seg[-1].sequence_id}] | "
                     f"{t_start:.2f}s – {t_end:.2f}s ({dur:.2f}s, {len(seg)} chunks) | "
-                    f"RMS: {s_diag['rms']:.4f} | Peak: {s_diag['peak_abs']} ({s_diag['peak_pct']:.1f}%) | "
-                    f"Sat: {s_diag['exact_saturation_count']} | Run: {s_diag['max_consecutive_sat']}"
+                    f"RMS: {s_diag['rms']:.4f} | Peak: {s_diag['peak_amplitude']} ({s_diag['peak_pct']:.1f}%) | "
+                    f"Sat: {s_diag['exact_saturated_samples']} | Run: {s_diag['max_consecutive_saturated']}"
                 )
 
             combined_texts: list = []

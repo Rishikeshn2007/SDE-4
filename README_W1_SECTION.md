@@ -5,6 +5,7 @@ Audio schemas, deterministic mock microphone, chunker, CLI demo, tests. Stdlib o
 ```bash
 source venv/bin/activate          # your existing virtual env
 pip install -r requirements-dev.txt
+pip install -e ".[dev]"
 python -m academia_audio          # demo (one command)
 python -m academia_audio --duration 1 --realtime   # live-paced demo
 python -m pytest -v               # tests

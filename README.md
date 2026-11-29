@@ -146,7 +146,7 @@ python demo_w2.py
 - On recoverable failures (network errors, quota exhaustion, rate-limiting, provider timeouts), it:
   1. Emits a `FALLBACK_ACTIVATED` ERROR event (recoverable=True) so consumers know a switch occurred.
   2. Transparently starts the fallback provider (`FakeTranscriber` by default) with the **same session ID and metadata**.
-  3. Continues processing — no data is lost, no session ID changes.
+  3. Continues processing — no session ID changes (note: default mock fallback generates deterministic synthetic/hash-derived tokens for pipeline continuity, rather than speech transcription).
 - Non-recoverable failures (bad input, programming errors) propagate as ERROR events without fallback.
 - Fallback cannot loop: if the fallback itself fails, an ERROR event is emitted and no further retry/fallback occurs.
 

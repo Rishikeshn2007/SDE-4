@@ -127,15 +127,15 @@ class SessionManager:
             cancellation_token=cancellation_token,
         )
         with self._lock:
-            if session_id in self._sessions:
-                raise ValueError(f"Session '{session_id}' already exists.")
-            self._sessions[session_id] = ctx
+            if ctx.session_id in self._sessions:
+                raise ValueError(f"Session '{ctx.session_id}' already exists.")
+            self._sessions[ctx.session_id] = ctx
         return ctx
 
     def get_session(self, session_id: str) -> Optional[SessionContext]:
         """Return the context for *session_id*, or ``None`` if not found."""
         with self._lock:
-            return self._sessions.get(session_id)
+            return self._sessions.get(session_id.strip() if session_id else session_id)
 
     def cancel_session(self, session_id: str) -> bool:
         """Cancel the session identified by *session_id*.
@@ -144,7 +144,7 @@ class SessionManager:
             True if the session existed and was cancelled; False otherwise.
         """
         with self._lock:
-            ctx = self._sessions.get(session_id)
+            ctx = self._sessions.get(session_id.strip() if session_id else session_id)
         if ctx is not None:
             ctx.cancel()
             return True
@@ -153,7 +153,7 @@ class SessionManager:
     def remove_session(self, session_id: str) -> None:
         """Remove a session from the registry (call after it finishes)."""
         with self._lock:
-            self._sessions.pop(session_id, None)
+            self._sessions.pop(session_id.strip() if session_id else session_id, None)
 
     def active_sessions(self) -> Dict[str, SessionContext]:
         """Return a snapshot of the current session registry."""

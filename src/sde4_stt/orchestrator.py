@@ -172,10 +172,8 @@ class TranscriptionOrchestrator:
         Returns:
             A ``TranscriptionResult`` containing ordered segments and metadata.
         """
-        if cancellation_token is not None:
-            self._cancellation_token = cancellation_token
-        if confidence_threshold is not None:
-            self._confidence_threshold = confidence_threshold
+        eff_token = cancellation_token if cancellation_token is not None else self._cancellation_token
+        eff_threshold = confidence_threshold if confidence_threshold is not None else self._confidence_threshold
 
         self._deduplicator.reset()
         wall_start = time.monotonic()
@@ -291,43 +289,38 @@ class TranscriptionOrchestrator:
                 interims_reconciled=self._deduplicator.num_interims_reconciled,
             )
 
+        def _cancel_and_return(idx_tag: Union[str, int]) -> TranscriptionResult:
+            cancel_events = []
+            try:
+                cancel_events = self._adapter.cancel()
+            except Exception:
+                pass
+            cancel_events = cancel_events or [
+                TranscriptEvent(
+                    event_id=f"evt_{session_id}_cancelled_{idx_tag}",
+                    session_id=session_id,
+                    event_type=TranscriptEventType.CANCELLED,
+                    timestamp=time.time(),
+                )
+            ]
+            deduped_cancel = self._safe_dedup_process(cancel_events, session_id)
+            all_events.extend(deduped_cancel)
+            self._publish_events(deduped_cancel)
+            return TranscriptionResult(
+                segments=[],
+                events=all_events,
+                session_id=session_id,
+                duration_s=round(time.monotonic() - wall_start, 4),
+                chunks_processed=chunks_count,
+                duplicates_suppressed=self._deduplicator.num_duplicates_suppressed,
+                interims_reconciled=self._deduplicator.num_interims_reconciled,
+            )
+
         # Stage 3: Process chunks
         for idx, chunk in enumerate(chunk_list):
             # --- W3: Check cancellation before each chunk ---
-            if self._cancellation_token is not None and self._cancellation_token.is_cancelled:
-                cancel_events = []
-                try:
-                    cancel_events = self._adapter.cancel()
-                except Exception:
-                    # Fallback: emit CANCELLED event manually if adapter lacks cancel()
-                    cancel_events = [
-                        TranscriptEvent(
-                            event_id=f"evt_{session_id}_cancelled_{idx}",
-                            session_id=session_id,
-                            event_type=TranscriptEventType.CANCELLED,
-                            timestamp=time.time(),
-                        )
-                    ]
-                cancel_events = cancel_events or [
-                    TranscriptEvent(
-                        event_id=f"evt_{session_id}_cancelled_{idx}",
-                        session_id=session_id,
-                        event_type=TranscriptEventType.CANCELLED,
-                        timestamp=time.time(),
-                    )
-                ]
-                deduped_cancel = self._safe_dedup_process(cancel_events, session_id)
-                all_events.extend(deduped_cancel)
-                self._publish_events(deduped_cancel)
-                return TranscriptionResult(
-                    segments=[],
-                    events=all_events,
-                    session_id=session_id,
-                    duration_s=round(time.monotonic() - wall_start, 4),
-                    chunks_processed=chunks_count,
-                    duplicates_suppressed=self._deduplicator.num_duplicates_suppressed,
-                    interims_reconciled=self._deduplicator.num_interims_reconciled,
-                )
+            if eff_token is not None and eff_token.is_cancelled:
+                return _cancel_and_return(idx)
 
             if self._has_fatal_error(all_events):
                 break
@@ -377,7 +370,7 @@ class TranscriptionOrchestrator:
                 chunk_events = [err_event]
 
             # --- W3: low-confidence flagging ---
-            extra_events = self._check_low_confidence(chunk_events, session_id)
+            extra_events = self._check_low_confidence(chunk_events, session_id, eff_threshold)
             chunk_events = chunk_events + extra_events
 
             deduped_chunk = self._safe_dedup_process(chunk_events, session_id)
@@ -385,16 +378,23 @@ class TranscriptionOrchestrator:
             self._publish_events(deduped_chunk)
             chunks_count += 1
 
+            # --- W3: Check cancellation after processing chunk ---
+            if eff_token is not None and eff_token.is_cancelled:
+                return _cancel_and_return(idx)
+
             if self._has_fatal_error(chunk_events):
                 self._safe_cleanup_session()
                 break
 
-        # Stage 4: Finish session (only if no error occurred)
+        # Stage 4: Finish session (only if no error occurred and not cancelled)
+        if eff_token is not None and eff_token.is_cancelled:
+            return _cancel_and_return("finish")
+
         if not self._has_fatal_error(all_events):
             try:
                 finish_events = self._adapter.finish_session()
                 # W3: low-confidence flagging on finish events as well
-                extra_events = self._check_low_confidence(finish_events, session_id)
+                extra_events = self._check_low_confidence(finish_events, session_id, eff_threshold)
                 finish_events = finish_events + extra_events
                 deduped_finish = self._safe_dedup_process(finish_events, session_id)
                 all_events.extend(deduped_finish)
@@ -496,6 +496,7 @@ class TranscriptionOrchestrator:
         self,
         events: List[TranscriptEvent],
         session_id: str,
+        confidence_threshold: Optional[float] = None,
     ) -> List[TranscriptEvent]:
         """Return additional ERROR events for low-confidence FINAL segments.
 
@@ -504,7 +505,8 @@ class TranscriptionOrchestrator:
         the FINAL event so consumers can act on it.  The FINAL itself is NOT
         suppressed.
         """
-        if self._confidence_threshold <= 0.0:
+        threshold = confidence_threshold if confidence_threshold is not None else self._confidence_threshold
+        if threshold <= 0.0:
             return []
 
         extra: List[TranscriptEvent] = []
@@ -512,7 +514,7 @@ class TranscriptionOrchestrator:
             if (
                 event.event_type == TranscriptEventType.FINAL
                 and event.segment is not None
-                and event.segment.confidence < self._confidence_threshold
+                and event.segment.confidence < threshold
             ):
                 extra.append(
                     TranscriptEvent(
@@ -525,13 +527,13 @@ class TranscriptionOrchestrator:
                             message=(
                                 f"Segment '{event.segment.segment_id}' confidence "
                                 f"{event.segment.confidence:.3f} is below threshold "
-                                f"{self._confidence_threshold:.3f}."
+                                f"{threshold:.3f}."
                             ),
                             recoverable=True,
                             details={
                                 "segment_id": event.segment.segment_id,
                                 "confidence": event.segment.confidence,
-                                "threshold": self._confidence_threshold,
+                                "threshold": threshold,
                             },
                         ),
                     )

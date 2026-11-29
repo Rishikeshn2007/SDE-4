@@ -176,7 +176,7 @@ class TestSegmentByVadMerging:
         chunks = build_pattern(
             (AMP_SILENCE, 3),
             (AMP_SPEECH, 8),
-            (AMP_SILENCE, 2),    # 0.4 s gap — will be merged
+            (AMP_SILENCE, 4),    # 0.8 s silence: triggers SPEECH_END, gap <= 0.5s triggers merge
             (AMP_SPEECH, 8),
             (AMP_SILENCE, 4),
         )

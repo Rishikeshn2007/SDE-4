@@ -272,19 +272,28 @@ def segment_by_vad(
     vad = VoiceActivityDetector(config)
 
     raw_segs: list[list[int]] = []
+    candidate_start_idx: int = -1  # Fix: track from first voiced chunk, not SPEECH_START
     start_idx: int = -1
     in_speech: bool = False
 
     for idx, chunk in enumerate(chunks):
         result = vad.process_chunk(chunk)
+        if result.is_speech and candidate_start_idx == -1:
+            candidate_start_idx = idx  # First voiced chunk before confirmation
         if result.transition == "SPEECH_START":
             in_speech = True
-            start_idx = idx
+            # Use candidate_start_idx to avoid losing pre-confirmation chunks
+            start_idx = candidate_start_idx if candidate_start_idx != -1 else idx
         elif in_speech:
             if result.transition == "SPEECH_END":
                 raw_segs.append([start_idx, idx])
                 in_speech = False
                 start_idx = -1
+                candidate_start_idx = -1  # Reset for next utterance
+        elif not result.is_speech:
+            # Reset candidate when confirmed silent (outside speech)
+            if not in_speech:
+                candidate_start_idx = -1
 
     # Flush utterance still in progress when recording ended during speech
     if in_speech and start_idx >= 0:
@@ -352,10 +361,12 @@ def analyze_chunks_pcm(chunks: list[AudioChunk]) -> dict:
     exact_sat = 0
     near_sat = 0
     max_consecutive_sat = 0
-    cur_consecutive_sat = 0
+    # Per-channel consecutive saturation counters (Fix: stereo channel isolation)
+    cur_consecutive_sat = [0] * channels
     non_zero = 0
 
-    for s in samples:
+    for sample_index, s in enumerate(samples):
+        ch = sample_index % channels
         abs_s = abs(s)
         if abs_s > peak_abs:
             peak_abs = abs_s
@@ -366,11 +377,11 @@ def analyze_chunks_pcm(chunks: list[AudioChunk]) -> dict:
         # Hard saturation in signed 16-bit PCM: ceiling (+32767) or floor (-32768)
         if s >= 32767 or s <= -32768:
             exact_sat += 1
-            cur_consecutive_sat += 1
-            if cur_consecutive_sat > max_consecutive_sat:
-                max_consecutive_sat = cur_consecutive_sat
+            cur_consecutive_sat[ch] += 1
+            if cur_consecutive_sat[ch] > max_consecutive_sat:
+                max_consecutive_sat = cur_consecutive_sat[ch]
         else:
-            cur_consecutive_sat = 0
+            cur_consecutive_sat[ch] = 0
 
         # Samples within ~2.3% of full scale
         if abs_s >= 32000:
@@ -379,7 +390,8 @@ def analyze_chunks_pcm(chunks: list[AudioChunk]) -> dict:
     rms = math.sqrt(sum_sq / n_samples) / 32768.0
     dbfs = 20.0 * math.log10(max(1e-9, rms))
     peak_pct = (peak_abs / 32767.0) * 100.0
-    duration_s = n_samples / sample_rate
+    # Fix: divide by channels for correct per-channel duration in stereo audio
+    duration_s = n_samples / (sample_rate * channels)
 
     # True digital clipping produces flat-topped plateaus of consecutive saturated samples
     if max_consecutive_sat >= 3 or exact_sat > 10:

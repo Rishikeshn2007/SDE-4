@@ -31,6 +31,8 @@ _CREDENTIAL_PATTERNS = [
     re.compile(r"(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}", re.IGNORECASE),
     re.compile(r"AIza[0-9A-Za-z-_]{35}"),
     re.compile(r"bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
+    re.compile(r"basic\s+[A-Za-z0-9+/]+=*", re.IGNORECASE),
+    re.compile(r'"(?:token|api_key|secret|password)"\s*:\s*"[^"]*"', re.IGNORECASE),
     re.compile(r"(?:api[_-]?key|secret|password|token)\s*[:=]\s*['\"]?([A-Za-z0-9\-_.]+)['\"]?", re.IGNORECASE),
 ]
 
@@ -51,11 +53,14 @@ class RedactedFilter(logging.Filter):
         # Sanitize record arguments if provided
         if record.args:
             if isinstance(record.args, dict):
-                record.args = {k: self._sanitize_value(v) for k, v in record.args.items()}
+                record.args = self._sanitize_value(record.args)
             elif isinstance(record.args, tuple):
                 record.args = tuple(self._sanitize_value(v) for v in record.args)
             elif isinstance(record.args, list):
                 record.args = [self._sanitize_value(v) for v in record.args]
+
+        if record.exc_text:
+            record.exc_text = self.sanitize_text(record.exc_text)
 
         return True
 
@@ -91,6 +96,8 @@ class RedactedFilter(logging.Filter):
                 else:
                     clean[k] = cls._sanitize_value(v)
             return clean
+        if isinstance(val, (list, tuple)):
+            return type(val)(cls._sanitize_value(item) for item in val)
         return val
 
 

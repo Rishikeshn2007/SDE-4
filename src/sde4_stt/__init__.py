@@ -31,8 +31,7 @@ from sde4_stt.session import CancellationToken, SessionContext, SessionManager
 from sde4_stt.fallback import FallbackAdapter
 from sde4_stt.event_bridge import EventBridgePublisher, make_no_op_publisher
 try:
-    from sde4_stt.workflow_bridge import VoiceWorkflowBridge
-    HAS_WORKFLOW = True
+    from sde4_stt.workflow_bridge import VoiceWorkflowBridge, HAS_WORKFLOW
 except ImportError:
     HAS_WORKFLOW = False
     VoiceWorkflowBridge = None  # type: ignore

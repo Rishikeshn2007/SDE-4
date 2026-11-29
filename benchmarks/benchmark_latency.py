@@ -195,18 +195,25 @@ def run_latency_benchmark(config: LatencyBenchmarkConfig) -> BenchmarkReport:
 
     # Timed benchmark iterations
     latencies_ms: List[float] = []
+    success_count = 0
+    failure_count = 0
     for i in range(config.iterations):
         adapter = build_adapter(config.provider)
         orch = TranscriptionOrchestrator(adapter=adapter, preprocessor=preprocessor)
 
         t_start = time.perf_counter()
-        result = orch.transcribe(fixture_chunks, session_id=f"bench_sess_{i:04d}")
+        result = orch.transcribe(
+            fixture_chunks,
+            session_id=f"bench_sess_{i:04d}",
+            sample_rate=config.sample_rate,
+        )
         t_elapsed = (time.perf_counter() - t_start) * 1000.0
 
         if result.has_errors:
-            # Record error if any
-            pass
-        latencies_ms.append(t_elapsed)
+            failure_count += 1
+        else:
+            success_count += 1
+            latencies_ms.append(t_elapsed)
 
     metrics = compute_metrics(latencies_ms)
 
@@ -227,6 +234,7 @@ def run_latency_benchmark(config: LatencyBenchmarkConfig) -> BenchmarkReport:
     latest_path = out_dir / f"latency_{config.provider}_latest.json"
 
     report_dict = asdict(report)
+    report_dict["run_summary"] = {"success_count": success_count, "failure_count": failure_count}
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(report_dict, f, indent=2)
 

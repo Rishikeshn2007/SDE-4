@@ -37,7 +37,56 @@ from sde4_stt.orchestrator import TranscriptionOrchestrator
 from sde4_stt.schemas.transcript import TranscriptEventType
 from sde4_stt.session import SessionManager
 from sde4_stt.workflow_bridge import VoiceWorkflowBridge
-from tests.test_w3 import FailingAdapter
+
+
+# ---------------------------------------------------------------------------
+# Local FailingAdapter (defined here to avoid importing pytest-dependent tests)
+# ---------------------------------------------------------------------------
+
+import time as _time
+from typing import Union
+from academia_audio.schemas import AudioChunk
+from sde4_stt.adapters.base import BaseTranscriberAdapter
+from sde4_stt.schemas.transcript import TranscriptEvent, TranscriptEventType as _TET
+
+
+class FailingAdapter(BaseTranscriberAdapter):
+    """Adapter that fails with a specific error on start_session or process_chunk."""
+
+    def __init__(self, exc_to_raise: Exception, fail_at: str = "start"):
+        super().__init__(provider_name="failing-provider")
+        self.exc_to_raise = exc_to_raise
+        self.fail_at = fail_at
+
+    def start_session(self, session_id: str, language: str = "en", sample_rate: int = 16000) -> List[TranscriptEvent]:
+        self._session_id = session_id
+        if self.fail_at == "start":
+            raise self.exc_to_raise
+        self._is_active = True
+        return [
+            TranscriptEvent(
+                event_id=f"evt_{session_id}_start",
+                session_id=session_id,
+                event_type=_TET.START,
+                timestamp=_time.time(),
+            )
+        ]
+
+    def process_chunk(self, chunk: Union[AudioChunk, bytes], is_last: bool = False) -> List[TranscriptEvent]:
+        if self.fail_at == "chunk":
+            raise self.exc_to_raise
+        return []
+
+    def finish_session(self) -> List[TranscriptEvent]:
+        self._is_active = False
+        return [
+            TranscriptEvent(
+                event_id=f"evt_{self._session_id}_complete",
+                session_id=self._session_id or "unknown",
+                event_type=_TET.COMPLETE,
+                timestamp=_time.time(),
+            )
+        ]
 
 
 def banner(title: str) -> None:
