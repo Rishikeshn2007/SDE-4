@@ -1,4 +1,4 @@
-﻿name: Backend Tests
+name: Backend Tests
 
 on:
   push:
@@ -29,7 +29,8 @@ jobs:
 
       - name: Run all backend tests
         env:
-          APP_ENV: test
+          APP_ENV: testing
           MOCK_MODE: "true"
           LOCAL_AUTH_TOKEN: ci-test-token
         run: python -m pytest -q
+
