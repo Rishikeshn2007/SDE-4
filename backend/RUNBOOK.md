@@ -1,40 +1,20 @@
-\# SDE-4 Voicebot Backend Runbook
+# Backend Runbook
 
+The complete setup, installation, configuration, execution, API, testing, and troubleshooting instructions are maintained in the main project runbook.
 
+See [SDE-4 Voicebot Backend Runbook](../RUNBOOK.md).
 
-\## 1. Project Overview
+## Quick Start
 
-
-
-The SDE-4 Voicebot Backend is built using FastAPI.
-
-It supports mock session management, event streaming,
-
-security validation, and gateway processing.
-
-
-
-\## 2. Requirements
-
-
-
-\- Python 3.12 or later
-
-\- Virtual environment
-
-\- Required packages from requirements.txt
-
-
-
-\## 3. Setup
-
-
-
-Activate the virtual environment:
-
-
+From the backend directory:
 
 ```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python -m pytest -q
+python -m uvicorn app.main:app
+```
 
-..\\..\\.venv\\Scripts\\Activate.ps1
-
+Open http://127.0.0.1:8000/docs to view the API documentation.
