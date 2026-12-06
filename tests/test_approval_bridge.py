@@ -1,4 +1,5 @@
 ﻿import unittest
+from unittest.mock import patch
 from dataclasses import dataclass
 
 from workflow.approval_bridge import execute_approved_proposal
@@ -76,7 +77,7 @@ class TestApprovalBridge(unittest.TestCase):
         with self.assertRaises(ValueError):
             execute_approved_proposal(proposal, response)
 
-    def test_backend_must_not_claim_execution(self):
+    def test_already_executed_proposal_is_rejected(self):
         proposal = FakeProposal()
         response = self.valid_response(proposal)
         response["executed"] = True
@@ -91,5 +92,22 @@ class TestApprovalBridge(unittest.TestCase):
             execute_approved_proposal(proposal, "approved")
 
 
+
+    def test_happy_path_calls_execute_plan_exactly_once(self):
+        proposal = FakeProposal()
+        expected_result = object()
+
+        with patch("workflow.approval_bridge.execute_plan") as mocked_execute:
+            mocked_execute.return_value = expected_result
+
+            result = execute_approved_proposal(
+                proposal,
+                self.valid_response(proposal),
+            )
+
+        self.assertIs(result, expected_result)
+        mocked_execute.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
+
