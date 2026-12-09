@@ -1,0 +1,33 @@
+﻿{
+  "fixture_id": "replay-dependent-step-blocked",
+  "description": "A failed calculator prevents its dependent preview step from running.",
+  "failure_mode": "always_fail",
+  "plan": {
+    "plan_id": "replay-dependent-step-blocked",
+    "steps": [
+      {
+        "step_id": "s1",
+        "tool_name": "mock_calculator",
+        "inputs": {"a": 2, "b": 3},
+        "dependencies": [],
+        "retries": 0
+      },
+      {
+        "step_id": "s2",
+        "tool_name": "mock_note_preview",
+        "inputs": {
+          "title": "Blocked step",
+          "content": "Must not execute"
+        },
+        "dependencies": ["s1"],
+        "retries": 0
+      }
+    ]
+  },
+  "expected_state": "failed",
+  "expected_event": "step_error",
+  "expected_calls": {
+    "mock_calculator": 1,
+    "mock_note_preview": 0
+  }
+}

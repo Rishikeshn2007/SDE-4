@@ -1,0 +1,23 @@
+﻿{
+  "fixture_id": "replay-retry-exhaustion",
+  "description": "A calculator repeatedly fails and exhausts its retry allowance.",
+  "failure_mode": "always_fail",
+  "plan": {
+    "plan_id": "replay-retry-exhaustion",
+    "steps": [
+      {
+        "step_id": "s1",
+        "tool_name": "mock_calculator",
+        "inputs": {"a": 2, "b": 3},
+        "dependencies": [],
+        "retries": 1
+      }
+    ]
+  },
+  "expected_state": "failed",
+  "expected_event": "step_error",
+  "expected_calls": {
+    "mock_calculator": 2,
+    "mock_note_preview": 0
+  }
+}

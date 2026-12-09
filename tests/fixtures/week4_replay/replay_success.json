@@ -1,0 +1,23 @@
+﻿{
+  "fixture_id": "replay-success",
+  "description": "A calculator workflow completes successfully.",
+  "failure_mode": "none",
+  "plan": {
+    "plan_id": "replay-success",
+    "steps": [
+      {
+        "step_id": "s1",
+        "tool_name": "mock_calculator",
+        "inputs": {"a": 2, "b": 3},
+        "dependencies": [],
+        "retries": 0
+      }
+    ]
+  },
+  "expected_state": "succeeded",
+  "expected_event": "workflow_succeeded",
+  "expected_calls": {
+    "mock_calculator": 1,
+    "mock_note_preview": 0
+  }
+}
