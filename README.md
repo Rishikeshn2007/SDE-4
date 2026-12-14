@@ -65,3 +65,11 @@ See [troubleshooting and operating contracts](docs/week4-troubleshooting.md) and
 Create an environment first: `py -m venv venv` (Windows) or `python3 -m venv venv` (Unix), activate it as above, then `python -m pip install -r requirements-dev.txt`.
 
 Run `python scripts/manual_week4_test.py --chunks 30000 --disconnects 25` for the mock normal/failure demo, profiling, privacy verification and stress checks. Failures return nonzero. Run `python -m pytest -q` for all Weeks 1–4 regressions. CI uses both commands.
+
+## Combined Weeks 1-4 manual verification
+
+Install dependencies with `python -m pip install -r requirements.txt -r requirements-dev.txt`.
+Run `python manual_test1to4.py` (Windows: `.\venv\Scripts\python.exe manual_test1to4.py`).
+The runner executes the complete regression suite, Week 1 mock CLI, Weeks 2-3 manual checks and Week 4 profiling/stress/privacy checks, then prints a combined PASS/FAIL summary. It needs no microphone or credentials and returns nonzero if any stage fails. It can be launched from any directory using its absolute path.
+
+Defaults are 30,000 chunks and 25 disconnect/reconnect cycles. Customize with `python manual_test1to4.py --chunks 60000 --disconnects 50`; minimum values are 1,000 chunks and one disconnect. Python allocation and latency measurements appear in the Week 4 output. The runner uses the same Python interpreter for every stage and keeps assertions enabled.
